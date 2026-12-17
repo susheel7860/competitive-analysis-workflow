@@ -1,0 +1,36 @@
+# LLM engines - declarative, no secrets here.
+# Select with env LLM_ENGINE=<name>; falls back to default_engine.
+# Secrets (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY) come from the environment only.
+
+default_engine: claude
+
+engines:
+  claude:
+    provider: anthropic
+    model: claude-opus-5-5
+    effort: medium            # output_config.effort: low | medium | high | xhigh | max
+    max_tokens: 16000
+    timeout_s: 300
+    fallbacks: default        # server-side refusal fallback; set to "" to disable
+
+  ollama:
+    provider: ollama
+    model: qwen2.5:7b
+    base_url: http://localhost:11434   # from Docker: http://host.docker.internal:11434
+    num_ctx: 32768
+    temperature: 0.2
+    num_predict: 12288        # max output tokens per call (3-company synthesis needs >6k)
+    timeout_s: 900
+
+  gpt:
+    provider: openai
+    model: gpt-5.4-mini       # any Chat Completions model your key can use (GET /v1/models)
+    max_completion_tokens: 16000
+    timeout_s: 300
+
+  gemini:
+    provider: gemini
+    model: gemini-3.5-flash   # any generateContent model your key can use (GET /v1beta/models)
+    max_output_tokens: 16000
+    temperature: 0.2
+    timeout_s: 300

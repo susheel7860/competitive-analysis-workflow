@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Competitive Analysis - demo UI</title>
+<style>
+  :root { --b:#e5e7eb; --muted:#6b7280; --accent:#2563eb; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 0; color:#111827; background:#f9fafb; }
+  header { background:#111827; color:#fff; padding: 12px 20px; display:flex; gap:16px; align-items:center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header input { width: 340px; padding: 6px 8px; border-radius: 4px; border: 0; font-family: monospace; }
+  main { display:grid; grid-template-columns: 380px 1fr; gap: 16px; padding: 16px; }
+  section { background:#fff; border:1px solid var(--b); border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+  h2 { font-size: 14px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .04em; color:#374151; }
+  label { display:block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  input, textarea, select { width:100%; padding: 6px 8px; border:1px solid var(--b); border-radius: 4px; font: inherit; font-size: 13px; }
+  button { background: var(--accent); color:#fff; border:0; border-radius: 4px; padding: 7px 12px; cursor:pointer; font-size: 13px; margin-top: 10px; }
+  button.secondary { background:#fff; color: var(--accent); border:1px solid var(--accent); }
+  .row { display:flex; gap: 8px; } .row > * { flex:1; }
+  .muted { color: var(--muted); font-size: 12px; }
+  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  td, th { border-bottom: 1px solid var(--b); padding: 6px 4px; text-align:left; vertical-align: top; }
+  tr.sel { background:#eff6ff; } tr { cursor: pointer; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight:600; }
+  .queued { background:#f3f4f6; color:#374151; } .running { background:#dbeafe; color:#1d4ed8; }
+  .completed, .sent { background:#d1fae5; color:#047857; } .failed { background:#fee2e2; color:#b91c1c; }
+  .pending, .sending { background:#fef3c7; color:#92400e; } .needs_reauth { background:#fee2e2; color:#b91c1c; } .active { background:#d1fae5; color:#047857; }
+  pre { background:#f3f4f6; padding: 8px; border-radius: 4px; font-size: 12px; overflow:auto; max-height: 220px; }
+  iframe { width:100%; height: 70vh; border:1px solid var(--b); border-radius: 6px; background:#fff; }
+  .err { color:#b91c1c; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Competitive Analysis</h1>
+  <span>Customer API key</span>
+  <input id="apikey" placeholder="ca_..." autocomplete="off" type="password">
+  <button class="secondary" onclick="saveKey()" style="margin:0">Use key</button>
+  <span id="who" class="muted" style="color:#d1d5db"></span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>1 · Sender email account</h2>
+      <div id="conns" class="muted">Enter an API key.</div>
+      <button onclick="connectGmail()">Connect Gmail</button>
+      <div class="muted">Opens Google consent in a new tab. Reports are sent FROM this account.</div>
+    </section>
+    <section>
+      <h2>2 · New analysis</h2>
+      <label>Your company / product</label><input id="c_name" placeholder="Name">
+      <input id="c_web" placeholder="https://website (or description below)" style="margin-top:4px">
+      <textarea id="c_desc" rows="2" placeholder="Short description (optional)" style="margin-top:4px"></textarea>
+      <label>Competitor 1</label>
+      <div class="row"><input id="k1_name" placeholder="Name"><input id="k1_web" placeholder="https://..."></div>
+      <label>Competitor 2</label>
+      <div class="row"><input id="k2_name" placeholder="Name"><input id="k2_web" placeholder="https://..."></div>
+      <label>Priorities</label>
+      <select id="prio" multiple size="3">
+        <option value="pricing">pricing</option><option value="features">features</option>
+        <option value="positioning">positioning</option><option value="target_customers">target customers</option>
+        <option value="go_to_market">go-to-market</option><option value="strengths_weaknesses">strengths/weaknesses</option>
+      </select>
+      <label>Recipient email (must differ from your sender account)</label><input id="rcpt" placeholder="manager@example.com">
+      <button onclick="submitAnalysis()">Submit analysis</button>
+      <div id="submitErr" class="err"></div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>My analyses <span class="muted">(auto-refresh)</span></h2>
+      <table><thead><tr><th>Company</th><th>Competitors</th><th>Status</th><th>Recipient</th><th>Created</th></tr></thead>
+      <tbody id="list"></tbody></table>
+    </section>
+    <section id="detail" style="display:none">
+      <h2>Analysis <span id="d_id" class="muted"></span></h2>
+      <div id="d_status"></div>
+      <pre id="d_timeline"></pre>
+      <div>
+        <button onclick="sendEmail()">Email report</button>
+        <a id="d_md" class="muted" href="#" onclick="openFmt('md');return false">Markdown</a> ·
+        <a id="d_json" class="muted" href="#" onclick="openFmt('json');return false">JSON</a>
+      </div>
+      <div id="d_delivery" style="margin-top:8px"></div>
+      <iframe id="report" title="report" style="margin-top:10px"></iframe>
+    </section>
+  </div>
+</main>
+<script>
+let KEY = localStorage.getItem('ca_key') || '';
+let selected = null;
+document.getElementById('apikey').value = KEY;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge = s => `<span class="badge ${esc(s)}">${esc(s)}</span>`;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'X-API-Key': KEY, 'Content-Type': 'application/json', ...(opts.headers||{}) } });
+  const ct = r.headers.get('content-type') || '';
+  const body = ct.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) throw Object.assign(new Error(body?.error?.message || r.statusText), { body, status: r.status });
+  return body;
+}
+function saveKey() { KEY = document.getElementById('apikey').value.trim(); localStorage.setItem('ca_key', KEY); selected = null;
+  document.getElementById('detail').style.display = 'none'; refresh(); }
+
+async function refresh() {
+  if (!KEY) return;
+  try {
+    const me = await api('/v1/me');
+    document.getElementById('who').textContent = `Signed in as ${me.name}`;
+    document.getElementById('conns').innerHTML = me.email_connections.length
+      ? me.email_connections.map(c => `${esc(c.email_address)} ${badge(c.status)}`).join('<br>')
+      : 'No sender account connected yet.';
+    const list = await api('/v1/analyses');
+    document.getElementById('list').innerHTML = list.map(a => `<tr class="${a.id === selected ? 'sel' : ''}" onclick="select('${a.id}')">
+      <td>${esc(a.company)}</td><td>${a.competitors.map(esc).join(', ')}</td><td>${badge(a.status)}${a.error_code ? ' <span class=muted>' + esc(a.error_code) + '</span>' : ''}</td>
+      <td>${esc(a.recipient_email)}</td><td class="muted">${new Date(a.created_at).toLocaleString()}</td></tr>`).join('');
+    if (selected) await loadDetail(false);
+  } catch (e) { document.getElementById('who').textContent = 'Error: ' + e.message; }
+}
+
+async function select(id) { selected = id; await loadDetail(true); refresh(); }
+
+let lastReportFor = null;
+async function loadDetail(force) {
+  const a = await api(`/v1/analyses/${selected}?include_report=false`);
+  document.getElementById('detail').style.display = '';
+  document.getElementById('d_id').textContent = a.id;
+  document.getElementById('d_status').innerHTML = `Analysis ${badge(a.status)} · engine ${esc(a.llm_engine)} · n8n execution ${esc(a.n8n_execution_id || '-')}`
+    + (a.error ? `<div class="err">${esc(a.error.code)}: ${esc(a.error.message)}${a.error.failed_step ? ' (step: ' + esc(a.error.failed_step) + ')' : ''}</div>` : '');
+  document.getElementById('d_timeline').textContent = a.timeline.map(t =>
+    `${new Date(t.created_at).toLocaleTimeString()}  ${t.from_status || '·'} → ${t.to_status}  ${Object.keys(t.detail).length ? JSON.stringify(t.detail) : ''}`).join('\n');
+  const d = a.latest_delivery;
+  document.getElementById('d_delivery').innerHTML = d
+    ? `Email ${badge(d.status)} from <b>${esc(d.from_email || '-')}</b> to <b>${esc(d.to_email)}</b>`
+      + (d.provider_message_id ? ` · Gmail id <code>${esc(d.provider_message_id)}</code>` : '')
+      + (d.error ? `<div class="err">${esc(d.error.code)}: ${esc(d.error.message)}</div>` : '')
+    : '<span class="muted">Not emailed yet.</span>';
+  const frame = document.getElementById('report');
+  if (a.report_available && (force || lastReportFor !== a.id)) {
+    frame.srcdoc = await api(`/v1/analyses/${a.id}/report.html`); lastReportFor = a.id;
+  } else if (!a.report_available) { frame.srcdoc = '<p style="font-family:sans-serif;color:#6b7280">Report not available yet.</p>'; lastReportFor = null; }
+}
+
+async function openFmt(fmt) {
+  const body = await api(`/v1/analyses/${selected}/report.${fmt}`);
+  const w = window.open(); w.document.write('<pre>' + esc(typeof body === 'string' ? body : JSON.stringify(body, null, 2)) + '</pre>');
+}
+
+async function connectGmail() {
+  try { const r = await api('/v1/email-connections/gmail/start', { method: 'POST' }); window.open(r.authorization_url, '_blank'); }
+  catch (e) { alert(e.message); }
+}
+
+async function submitAnalysis() {
+  const v = id => document.getElementById(id).value.trim();
+  const body = {
+    company: { name: v('c_name'), ...(v('c_web') && { website: v('c_web') }), ...(v('c_desc') && { description: v('c_desc') }) },
+    competitors: [{ name: v('k1_name'), website: v('k1_web') }, { name: v('k2_name'), website: v('k2_web') }],
+    priorities: [...document.getElementById('prio').selectedOptions].map(o => o.value),
+    recipient_email: v('rcpt'),
+  };
+  document.getElementById('submitErr').textContent = '';
+  try { const a = await api('/v1/analyses', { method: 'POST', body: JSON.stringify(body) }); selected = a.id; refresh(); }
+  catch (e) { const errs = e.body?.error?.details?.errors; document.getElementById('submitErr').textContent =
+    e.message + (errs ? ': ' + errs.map(x => x.loc.slice(1).join('.') + ' ' + x.msg).join('; ') : ''); }
+}
+
+async function sendEmail() {
+  try { await api(`/v1/analyses/${selected}/deliveries`, { method: 'POST' }); }
+  catch (e) { alert(e.message); }
+  loadDetail(false);
+}
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

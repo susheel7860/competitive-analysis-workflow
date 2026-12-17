@@ -1,0 +1,441 @@
+{
+  "id": "CompAnalysisMain",
+  "name": "Competitive Analysis (reusable)",
+  "description": null,
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "competitive-analysis",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6f1d2c3a-8b7e-4c1d-9e2f-3a4b5c6d7e8f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CaWebhookSecret1",
+          "name": "Competitive Analysis - inbound webhook secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, execution_id: $execution.id }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "accept-(202)",
+      "name": "Accept (202)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook').first().json.body.callback_base_url }}/internal/runs/{{ $('Webhook').first().json.body.analysis_id }}/events",
+        "options": {
+          "timeout": 15000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Webhook').first().json.body.run_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'running', execution_id: $execution.id, step: 'research' }) }}"
+      },
+      "id": "report-running",
+      "name": "Report running",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// (n8n's Code sandbox has no URL global) minimal URL parsing\nconst parseUrl = u => { const m = String(u || '').match(/^(https?:\\/\\/[^\\/?#]+)([^?#]*)/i);\n  return m ? { origin: m[1].toLowerCase(), pathname: m[2] || '/' } : null; };\n// One item per company that has a website. Company inputs come ONLY from the webhook payload.\nconst body = $('Webhook').first().json.body;\nconst companies = [\n  { company_key: 'customer', name: body.company.name, website: body.company.website },\n  { company_key: 'competitor_1', name: body.competitors[0].name, website: body.competitors[0].website },\n  { company_key: 'competitor_2', name: body.competitors[1].name, website: body.competitors[1].website },\n];\nreturn companies\n  .filter(c => c.website && parseUrl(c.website))\n  .map(c => {\n    const origin = parseUrl(c.website).origin;\n    return { json: { ...c, origin, robots_url: origin + '/robots.txt' } };\n  });"
+      },
+      "id": "build-targets",
+      "name": "Build targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.robots_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "CompetitiveAnalysisPoC/0.1 (+research bot; respects robots.txt)"
+            }
+          ]
+        }
+      },
+      "id": "fetch-robotstxt",
+      "name": "Fetch robots.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse robots.txt: Disallow rules for \"*\" and Sitemap lines. Missing robots.txt => everything allowed.\nconst targets = $('Build targets').all();\nreturn $input.all().map((item, i) => {\n  const t = targets[i].json;\n  const ok = (item.json.statusCode || 0) === 200;\n  const text = ok ? String(item.json.body ?? item.json.data ?? '') : '';\n  const disallow = [], allow = [], sitemaps = [];\n  let applies = false;\n  for (const raw of text.split(/\\r?\\n/)) {\n    const line = raw.replace(/#.*/, '').trim();\n    const m = line.match(/^([A-Za-z-]+)\\s*:\\s*(.*)$/);\n    if (!m) continue;\n    const field = m[1].toLowerCase(), value = m[2].trim();\n    if (field === 'user-agent') applies = (value === '*' || /competitiveanalysispoc/i.test(value));\n    else if (field === 'disallow' && applies && value) disallow.push(value);\n    else if (field === 'allow' && applies && value) allow.push(value);\n    else if (field === 'sitemap') sitemaps.push(value);\n  }\n  const sitemap_url = sitemaps.find(s => s.startsWith(t.origin)) || (t.origin + '/sitemap.xml');\n  return { json: { ...t, robots_found: ok, disallow, allow, sitemap_url } };\n});"
+      },
+      "id": "parse-robotstxt",
+      "name": "Parse robots.txt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.sitemap_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 10000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "CompetitiveAnalysisPoC/0.1 (+research bot; respects robots.txt)"
+            }
+          ]
+        }
+      },
+      "id": "fetch-sitemap",
+      "name": "Fetch sitemap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// (n8n's Code sandbox has no URL global) minimal URL parsing\nconst parseUrl = u => { const m = String(u || '').match(/^(https?:\\/\\/[^\\/?#]+)([^?#]*)/i);\n  return m ? { origin: m[1].toLowerCase(), pathname: m[2] || '/' } : null; };\n// Choose up to N pages per company: sitemap URLs matching product/pricing keywords, else well-known paths.\n// Every candidate is checked against robots.txt rules; disallowed URLs are recorded as skipped.\nconst body = $('Webhook').first().json.body;\nconst maxPages = Math.max(1, Math.min(10, (body.options && body.options.max_pages_per_company) || 6));\nconst companies = $('Parse robots.txt').all();\nconst KEYWORDS = ['pricing', 'plans', 'features', 'product', 'platform', 'solutions', 'customers', 'about', 'why', 'compare'];\nconst FALLBACK = ['/', '/pricing', '/features', '/product', '/about', '/customers'];\n\nconst toRegex = rule => new RegExp('^' + rule.replace(/[.+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*').replace(/\\\\\\$$/, '$'));\nfunction allowed(path, c) {\n  let best = { len: -1, allow: true };\n  for (const r of c.disallow) if (toRegex(r).test(path) && r.length > best.len) best = { len: r.length, allow: false };\n  for (const r of c.allow) if (toRegex(r).test(path) && r.length >= best.len) best = { len: r.length, allow: true };\n  return best.allow;\n}\n\nconst out = [], skipped = [];\n$input.all().forEach((item, i) => {\n  const c = companies[i].json;\n  const xml = (item.json.statusCode === 200) ? String(item.json.body ?? item.json.data ?? '') : '';\n  const locs = [...xml.matchAll(/<loc>\\s*([^<\\s]+)\\s*<\\/loc>/gi)].map(m => m[1].replace(/&amp;/g, '&'));\n  const fromSitemap = locs\n    .filter(u => { const p = parseUrl(u); return !!p && p.origin === c.origin && !u.endsWith('.xml'); })\n    .map(u => { const p = parseUrl(u).pathname.toLowerCase();\n      const k = KEYWORDS.findIndex(w => p.includes(w));\n      return { u, k, depth: p.split('/').filter(Boolean).length }; })\n    .filter(x => x.k >= 0 && x.depth <= 2 && !/\\/(blog|news|docs|help|support|legal|careers)\\//.test(x.u))\n    .sort((a, b) => a.k - b.k || a.depth - b.depth)\n    .map(x => x.u);\n  const candidates = [c.origin + '/', ...fromSitemap, ...FALLBACK.map(p => c.origin + p)];\n  const seen = new Set(); let count = 0;\n  for (const url of candidates) {\n    const norm = url.replace(/\\/$/, '') || url;\n    if (seen.has(norm) || count >= maxPages) continue;\n    seen.add(norm);\n    const path = parseUrl(url).pathname;\n    if (!allowed(path, c)) { skipped.push({ company_key: c.company_key, url, reason: 'disallowed by robots.txt' }); continue; }\n    out.push({ json: { company_key: c.company_key, url, source: fromSitemap.includes(url) ? 'sitemap' : 'known-path' } });\n    count++;\n  }\n});\nif (out.length === 0) return [{ json: { company_key: 'customer', url: '', _skipped: skipped, _empty: true } }];\nout[0].json._skipped = skipped;\nreturn out;"
+      },
+      "id": "plan-pages",
+      "name": "Plan pages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url || 'about:blank' }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000,
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          }
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "CompetitiveAnalysisPoC/0.1 (+research bot; respects robots.txt)"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml"
+            }
+          ]
+        }
+      },
+      "id": "fetch-page",
+      "name": "Fetch page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// HTML -> clean text, keeping URL/title/fetch time. Errors/non-HTML/near-empty pages are recorded as skipped.\nconst planned = $('Plan pages').all();\nconst skipped = [...(planned[0].json._skipped || [])];\nconst evidence = [];\nconst decode = s => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&#x27;|&rsquo;|&lsquo;/g, \"'\").replace(/&mdash;|&ndash;/g, '-')\n  .replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n)));\n\n$input.all().forEach((item, i) => {\n  const p = planned[i].json;\n  if (!p.url) return;\n  const status = item.json.statusCode || 0;\n  const ctype = String((item.json.headers || {})['content-type'] || '');\n  const html = String(item.json.body ?? item.json.data ?? '');\n  if (item.json.error || status === 0) { skipped.push({ company_key: p.company_key, url: p.url, reason: 'fetch error' }); return; }\n  if (status >= 400) { skipped.push({ company_key: p.company_key, url: p.url, reason: 'HTTP ' + status }); return; }\n  if (ctype && !ctype.includes('html')) { skipped.push({ company_key: p.company_key, url: p.url, reason: 'not HTML' }); return; }\n  const title = decode(((html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i) || [])[1] || '').trim()).slice(0, 200);\n  const meta = decode((html.match(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']*)[\"']/i) || [])[1] || '');\n  let text = html\n    .replace(/<(script|style|noscript|svg|template|iframe)[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<(nav|footer)[\\s\\S]*?<\\/\\1>/gi, ' ')\n    .replace(/<\\/(p|div|li|h[1-6]|tr|section|article|br)>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ');\n  text = decode(text).replace(/[ \\t\\f\\v]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim();\n  if (meta) text = meta + '\\n' + text;\n  if (text.length < 200) { skipped.push({ company_key: p.company_key, url: p.url, reason: 'too little text (JS-rendered?)' }); return; }\n  evidence.push({ company_key: p.company_key, url: p.url, title, http_status: status,\n                  fetched_at: new Date().toISOString(), text: text.slice(0, 12000) });\n});\nreturn [{ json: { execution_id: $execution.id, evidence, skipped,\n                  stats: { pages_used: evidence.length, pages_skipped: skipped.length } } }];"
+      },
+      "id": "extract-text-+-assemble-evidence",
+      "name": "Extract text + assemble evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook').first().json.body.callback_base_url }}/internal/runs/{{ $('Webhook').first().json.body.analysis_id }}/synthesize",
+        "options": {
+          "timeout": 900000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Webhook').first().json.body.run_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ execution_id: $json.execution_id, evidence: $json.evidence, skipped: $json.skipped }) }}"
+      },
+      "id": "synthesize-report-(backend-llm)",
+      "name": "Synthesize report (backend LLM)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook').first().json.body.callback_base_url }}/internal/runs/{{ $('Webhook').first().json.body.analysis_id }}/events",
+        "options": {
+          "timeout": 15000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Webhook').first().json.body.run_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'completed', execution_id: $execution.id, stats: $('Extract text + assemble evidence').first().json.stats }) }}"
+      },
+      "id": "report-completed",
+      "name": "Report completed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Accept (202)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept (202)": {
+      "main": [
+        [
+          {
+            "node": "Report running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report running": {
+      "main": [
+        [
+          {
+            "node": "Build targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build targets": {
+      "main": [
+        [
+          {
+            "node": "Fetch robots.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch robots.txt": {
+      "main": [
+        [
+          {
+            "node": "Parse robots.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse robots.txt": {
+      "main": [
+        [
+          {
+            "node": "Fetch sitemap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch sitemap": {
+      "main": [
+        [
+          {
+            "node": "Plan pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan pages": {
+      "main": [
+        [
+          {
+            "node": "Fetch page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch page": {
+      "main": [
+        [
+          {
+            "node": "Extract text + assemble evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract text + assemble evidence": {
+      "main": [
+        [
+          {
+            "node": "Synthesize report (backend LLM)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthesize report (backend LLM)": {
+      "main": [
+        [
+          {
+            "node": "Report completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "CompAnalysisErr1",
+    "saveManualExecutions": true
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "tags": []
+}

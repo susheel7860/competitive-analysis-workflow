@@ -1,0 +1,27 @@
+# Private interview-prep notes - never commit
+_private/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+credentials*.json
+client_secret*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Runtime data
+data/
+*.log

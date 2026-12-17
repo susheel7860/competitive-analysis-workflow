@@ -1,0 +1,73 @@
+{%- macro cites(urls) -%}{% for u in urls %} [{{ src_num[u] }}]{% endfor %}{%- endmacro -%}
+{%- macro insights(items) -%}
+{% for i in items %}- _(AI interpretation, {{ i.confidence }} confidence)_ {{ i.statement }}{{ cites(i.source_urls) }}
+{% else %}- _No supported insights._
+{% endfor %}
+{%- endmacro -%}
+# Competitive analysis: {{ r.companies.customer.name }}
+
+vs **{{ r.companies.competitor_1.name }}** and **{{ r.companies.competitor_2.name }}** · generated {{ r.generated_at[:16].replace('T', ' ') }} UTC · model `{{ r.llm.model }}` · analysis `{{ r.analysis_id }}`
+{% if r.priorities %}
+Priorities: {{ r.priorities | join(', ') }}
+{% endif %}
+> Facts carry source numbers [n]. Items marked _AI interpretation_ are LLM analysis based on those facts. "Not publicly available" = not verifiable from public sources.
+
+## Executive summary
+
+_(AI interpretation)_ {{ r.executive_summary.text }}
+
+## Comparison
+
+| Dimension |{% for ck in keys %} {{ r.companies[ck].name }}{% if ck == 'customer' %} (you){% endif %} |{% endfor %}
+|---|---|---|---|
+{% for row in r.comparison_table -%}
+| **{{ row.label }}** |{% for ck in keys %}{% set c = row.cells[ck] %} {{ c.summary | replace('|', '/') | replace('\n', ' ') }}{{ cites(c.source_urls) }} |{% endfor %}
+{% endfor %}
+
+## Company profiles
+{% for p in r.profiles %}
+### {{ p.name }}{% if p.company_key == 'customer' %} (you){% endif %}
+
+{{ p.overview }}
+
+{% for dim, ids in p.facts_by_dimension.items() %}{% for fid in ids[:4] %}- **{{ labels[dim] }}:** {{ facts[fid].statement }}{{ cites(fact_urls[fid]) }}
+{% endfor %}{% endfor %}
+{%- endfor %}
+
+## Key differentiators
+
+{{ insights(r.key_differentiators) }}
+## Strengths and weaknesses
+{% for a in r.strengths_weaknesses %}
+### {{ r.companies[a.company_key].name }}
+
+**Strengths**
+{{ insights(a.strengths) }}
+**Weaknesses**
+{{ insights(a.weaknesses) }}
+{%- endfor %}
+
+## Market gaps and underserved needs
+
+{{ insights(r.market_gaps) }}
+## Opportunities
+
+{{ insights(r.opportunities) }}
+## Threats
+
+{{ insights(r.threats) }}
+## Prioritised recommendations
+
+{% for rec in r.recommendations %}{{ rec.priority }}. **{{ rec.title }}** (impact: {{ rec.expected_impact }}, effort: {{ rec.effort }}) - {{ rec.rationale }}{{ cites(rec.source_urls) }}
+{% else %}_No supported recommendations._
+{% endfor %}
+
+## Sources
+
+{% for s in r.sources %}{{ src_num[s.url] }}. {% if s.url.startswith('http') %}[{{ s.title or s.url }}]({{ s.url }}){% else %}{{ s.title }}{% endif %} - {{ r.companies[s.company_key].name }}{% if s.fetched_at %}, fetched {{ s.fetched_at[:16].replace('T', ' ') }}{% endif %}
+{% endfor %}
+
+## Limitations
+
+{% for l in r.limitations %}- {{ l }}
+{% endfor %}
