@@ -37,7 +37,8 @@ powershell -ExecutionPolicy Bypass -File setup-windows.ps1
 
 It installs WSL 2 with Ubuntu if needed (restart Windows and run it again), checks that Docker Desktop is running
 with *WSL integration* enabled for Ubuntu, clones the repository inside Ubuntu and runs `setup-linux.sh` there.
-On Windows, run the scripts and edit `.env` inside Ubuntu (WSL), not in PowerShell.
+On Windows, run the scripts and edit `.env` inside Ubuntu (WSL), not in PowerShell. Tested on Linux; the Windows
+script targets Windows 10 (2004+) / 11 and has not been tested on a Windows machine.
 
 Already set up? Start and stop with `./scripts/run_all.sh` and `./scripts/run_all.sh --stop`.
 

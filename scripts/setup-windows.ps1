@@ -4,7 +4,9 @@
 #
 # The project runs inside WSL 2 (Ubuntu) with Docker Desktop. This script checks both, clones the
 # repository inside Ubuntu (so the shell scripts keep Linux line endings) and runs setup-linux.sh there.
-$ErrorActionPreference = "Stop"
+# Native programs (wsl, docker) report errors through $LASTEXITCODE; "Stop" would turn their stderr
+# output into terminating errors in Windows PowerShell 5.1.
+$ErrorActionPreference = "Continue"
 $Repo = "https://github.com/susheel7860/competitive-analysis-workflow"
 $Dir  = "competitive-analysis-workflow"
 
@@ -26,7 +28,7 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Write-Host "Then start Docker Desktop, enable Settings > Resources > WSL integration > $Distro, and run this script again."
     exit 1
 }
-wsl.exe -d $Distro -- docker info *> $null
+wsl.exe -d $Distro --exec docker info *> $null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Docker is not reachable from $Distro. Start Docker Desktop and enable"
     Write-Host "Settings > Resources > WSL integration > $Distro, then run this script again."
@@ -37,7 +39,8 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "==> Cloning into ~/$Dir inside $Distro and starting (you may be asked for your Linux password)."
 $cmd = "set -e; command -v git >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq git); " +
        "cd ~; [ -d $Dir ] || git clone $Repo $Dir; cd $Dir; ./scripts/setup-linux.sh"
-wsl.exe -d $Distro -- bash -lc $cmd
+# --exec passes the arguments as-is (no second round of shell parsing).
+wsl.exe -d $Distro --exec bash -lc $cmd
 if ($LASTEXITCODE -eq 0) {
     Write-Host ""
     Write-Host "Done. Open http://localhost:8000/docs in your browser."
