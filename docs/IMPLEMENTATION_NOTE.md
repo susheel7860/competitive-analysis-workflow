@@ -108,7 +108,9 @@ payload contains **no** customer ID, email addresses or tokens. There are no per
 - **Recipient:** `recipient_email` is supplied with the analysis and stored on it. It must differ from the connected
   sender; this is checked at submission (when a connection exists) and again at sending time.
 - **Evidence:** each delivery row stores `from_email`, `to_email`, `connection_id`, `customer_id` and Gmail's
-  `provider_message_id`. The email has the HTML report as its body, plus HTML and JSON attachments.
+  `provider_message_id`. The email body is a short summary (bottom line, where the customer leads and trails,
+  top opportunities and threats, top 3 next steps), built deterministically from the report JSON with no second LLM
+  call. The full HTML report and the JSON are attached.
 
 ## 7. Credential protection
 

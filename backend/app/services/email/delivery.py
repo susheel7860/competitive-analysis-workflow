@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...errors import ApiError, ErrorCode
 from ...models import Analysis, AnalysisStatus, ConnectionStatus, Customer, DeliveryStatus, EmailDelivery, Report
 from ...security import get_cipher
+from .. import brief
 from . import gmail
 from .connections import active_for
 
@@ -56,14 +57,14 @@ async def deliver(session: AsyncSession, customer: Customer, analysis: Analysis)
     names = report.report_json["companies"]
     subject = (f"Competitive analysis: {names['customer']['name']} vs "
                f"{names['competitor_1']['name']} & {names['competitor_2']['name']}")
-    text = (report.report_md[:200000] +
-            "\n\n(Full report attached as HTML and JSON.)")
+    # Body = the short brief (what a manager reads); the full report and the data are attached.
+    summary = brief.build_brief(report.report_json)
     try:
         refresh_token = get_cipher().decrypt(conn.refresh_token_enc)
         access_token = await gmail.access_token_from_refresh(refresh_token)
         raw = gmail.build_mime(
-            sender=conn.email_address, to=analysis.recipient_email, subject=subject, html=report.report_html,
-            text=text, attachments=[
+            sender=conn.email_address, to=analysis.recipient_email, subject=subject,
+            html=brief.render_brief_html(summary), text=brief.render_brief_text(summary), attachments=[
                 ("competitive-analysis.html", "text/html", report.report_html.encode()),
                 ("competitive-analysis.json", "application/json",
                  json.dumps(report.report_json, indent=2).encode()),

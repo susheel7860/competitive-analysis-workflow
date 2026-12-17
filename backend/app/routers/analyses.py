@@ -15,6 +15,7 @@ from ..errors import ApiError, ErrorCode
 from ..models import Analysis, Customer, EmailDelivery
 from ..schemas import AnalysisCreate, AnalysisOut, AnalysisSummaryOut, DeliveryCreate, DeliveryOut
 from ..services import analyses as svc
+from ..services import brief as brief_svc
 from ..services.email import delivery as delivery_svc
 from ..services.email.connections import active_for
 from .presenters import analysis_out, analysis_summary, delivery_out
@@ -65,6 +66,12 @@ async def _report_or_409(session: AsyncSession, customer: Customer, analysis_id:
     if report is None:
         raise ApiError(409, ErrorCode.REPORT_NOT_READY, f"Report not ready (status: {analysis.status})")
     return report
+
+
+@router.get("/{analysis_id}/summary", summary="Short summary: bottom line, where you lead/trail, threats, next steps")
+async def report_summary(analysis_id: uuid.UUID, customer: Customer = Depends(current_customer),
+                         session: AsyncSession = Depends(get_session)):
+    return JSONResponse(brief_svc.build_brief((await _report_or_409(session, customer, analysis_id)).report_json))
 
 
 @router.get("/{analysis_id}/report.html", response_class=HTMLResponse, summary="Readable HTML report")

@@ -153,7 +153,8 @@ a disconnect on one customer break the other).
 | `POST` | `/v1/analyses` | Submit an analysis → `202 queued` |
 | `GET` | `/v1/analyses` | List my analyses |
 | `GET` | `/v1/analyses/{id}` | Status, timeline, error, latest delivery and report JSON when completed |
-| `GET` | `/v1/analyses/{id}/report.html` · `.md` · `.json` | Readable / structured report |
+| `GET` | `/v1/analyses/{id}/summary` | Short summary: bottom line, where you lead / trail, opportunities, threats, top 3 next steps |
+| `GET` | `/v1/analyses/{id}/report.html` · `.md` · `.json` | Full readable / structured report |
 | `POST` | `/v1/analyses/{id}/deliveries` | Email the report → `201` (sender = my connection, recipient = analysis recipient); `409` if the report is not ready |
 | `GET` | `/v1/analyses/{id}/deliveries` | Delivery history |
 | `POST` | `/internal/runs/{id}/events` · `/synthesize` | n8n → API (Bearer run token) |
@@ -176,6 +177,10 @@ curl -s localhost:8000/v1/analyses/$ID -H "X-API-Key: $KEY_A"              # que
 curl -s localhost:8000/v1/analyses/$ID/report.html -H "X-API-Key: $KEY_A" > report.html
 curl -s -X POST localhost:8000/v1/analyses/$ID/deliveries -H "X-API-Key: $KEY_A"   # → status "sent" + Gmail id
 ```
+
+**What the recipient gets:** the email body is the short summary (about one screen), built from the report JSON in
+code with no extra LLM call, so it can only repeat what the cited report says. The full HTML report and the JSON are
+attached.
 
 `scripts/demo.sh` runs the full two-customer scenario, including the isolation checks.
 

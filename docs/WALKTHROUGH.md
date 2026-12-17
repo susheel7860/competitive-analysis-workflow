@@ -120,7 +120,7 @@ the analysis; they must differ. The delivery is marked `sent` only once Gmail re
 - `.env` is git-ignored.
 
 **Step 15: Tests.**
-33 pytest tests cover the full flow (with fakes), isolation, the FROM/TO rule, failure states and grounding.
+34 pytest tests cover the full flow (with fakes), isolation, the FROM/TO rule, failure states and grounding.
 *Why:* they make the isolation claims provable during the walkthrough.
 
 **Step 16: Real stack verification.**

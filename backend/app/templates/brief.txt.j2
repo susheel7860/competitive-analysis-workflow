@@ -1,0 +1,21 @@
+{{ b.headline }}
+Competitive analysis summary. Full report (HTML) and data (JSON) are attached.
+
+BOTTOM LINE
+{{ b.bottom_line }}
+{% for title, list in [("WHERE YOU LEAD", b.where_you_lead), ("WHERE YOU TRAIL", b.where_you_trail), ("BIGGEST OPPORTUNITIES", b.biggest_opportunities), ("BIGGEST THREATS", b.biggest_threats)] if list %}
+
+{{ title }}
+{% for i in list %}
+- {{ i.statement }}
+{% endfor %}
+{% endfor %}
+{% if b.do_next %}
+
+DO NEXT
+{% for r in b.do_next %}
+{{ loop.index }}. {{ r.title }} (impact: {{ r.impact }}, effort: {{ r.effort }})
+{% endfor %}
+{% endif %}
+
+Based on {{ b.evidence.sources }} public sources and {{ b.evidence.facts }} cited facts. See the attached report for citations.

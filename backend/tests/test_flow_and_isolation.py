@@ -211,3 +211,37 @@ async def test_same_mailbox_cannot_be_connected_to_two_customers(client, custome
     assert resp.status_code == 400 and "already connected to another customer" in resp.text
     me = (await client.get("/v1/me", headers={"X-API-Key": key_b})).json()
     assert [c["email_address"] for c in me["email_connections"]] == ["sender.b@example.com"]
+
+
+async def test_summary_endpoint_and_email_body_is_the_brief(client, customers, fake_n8n, monkeypatch):
+    import base64
+    import email
+
+    sent: list[str] = []
+
+    async def fake_refresh(refresh_token):
+        return "access"
+
+    async def fake_send(access_token, raw):
+        sent.append(raw)
+        return "gmail-1"
+
+    monkeypatch.setattr(gmail, "access_token_from_refresh", fake_refresh)
+    monkeypatch.setattr(gmail, "send_raw", fake_send)
+    key_a, key_b = customers["A"][1], customers["B"][1]
+
+    r = await client.post("/v1/analyses", json=analysis_body(), headers=H(key_a))
+    assert (await client.get(f"/v1/analyses/{r.json()['id']}/summary", headers=H(key_a))).status_code == 409
+
+    aid = await _run_to_completion(client, fake_n8n, key_a)
+    s = (await client.get(f"/v1/analyses/{aid}/summary", headers=H(key_a))).json()
+    assert s["headline"].startswith("Acme") and s["do_next"][0]["title"] == "Do X"
+    assert "Ungrounded" not in str(s)                      # only grounded report content reaches the brief
+    assert (await client.get(f"/v1/analyses/{aid}/summary", headers=H(key_b))).status_code == 404
+
+    assert (await client.post(f"/v1/analyses/{aid}/deliveries", headers=H(key_a))).json()["status"] == "sent"
+    msg = email.message_from_bytes(base64.urlsafe_b64decode(sent[0]))
+    html = next(p for p in msg.walk() if p.get_content_type() == "text/html" and not p.get_filename())
+    assert "Bottom line" in html.get_payload(decode=True).decode()
+    assert {p.get_filename() for p in msg.walk() if p.get_filename()} == {
+        "competitive-analysis.html", "competitive-analysis.json"}

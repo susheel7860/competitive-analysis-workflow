@@ -1,0 +1,37 @@
+<!doctype html>
+<html><body style="font-family:Arial,Helvetica,sans-serif;color:#222;max-width:680px;margin:0 auto;line-height:1.45">
+<h2 style="margin-bottom:4px">{{ b.headline }}</h2>
+<p style="color:#666;margin-top:0">Competitive analysis summary. The full report (HTML) and the data (JSON) are attached.</p>
+
+<h3>Bottom line</h3>
+<p>{{ b.bottom_line }}</p>
+
+{% macro items(title, list) %}
+{% if list %}
+<h3>{{ title }}</h3>
+<ul>
+{% for i in list %}
+  <li>{{ i.statement }}{% for u in i.source_urls %} <a href="{{ u }}" style="color:#888;font-size:12px">[source]</a>{% endfor %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}
+{{ items("Where you lead", b.where_you_lead) }}
+{{ items("Where you trail", b.where_you_trail) }}
+{{ items("Biggest opportunities", b.biggest_opportunities) }}
+{{ items("Biggest threats", b.biggest_threats) }}
+
+{% if b.do_next %}
+<h3>Do next</h3>
+<ol>
+{% for r in b.do_next %}
+  <li><b>{{ r.title }}</b> <span style="color:#666">(impact: {{ r.impact }}, effort: {{ r.effort }})</span></li>
+{% endfor %}
+</ol>
+{% endif %}
+
+<p style="color:#888;font-size:12px;border-top:1px solid #ddd;padding-top:8px">
+Based on {{ b.evidence.sources }} public sources and {{ b.evidence.facts }} cited facts{% if b.evidence.not_publicly_available %}; {{ b.evidence.not_publicly_available }} comparison cells had no public data{% endif %}.
+Statements above are AI interpretation of those facts; see the attached report for every citation.
+</p>
+</body></html>
