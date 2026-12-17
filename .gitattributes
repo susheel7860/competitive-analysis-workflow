@@ -1,0 +1,5 @@
+# Keep Linux line endings for scripts so they also run from a Windows checkout (WSL / Git Bash).
+*.sh   text eol=lf
+*.py   text eol=lf
+*.j2   text eol=lf
+.env.example text eol=lf

@@ -16,11 +16,30 @@ Customer (X-API-Key) ──► FastAPI ──webhook──► n8n "Competitive A
 
 ## Quick start
 
-Needs Docker + Docker Compose v2 and Python 3.12.
+You need **Docker** (Docker Desktop on Windows/macOS, Docker Engine + Compose plugin on Linux). Everything else
+(Python packages, `.env` with generated secrets, the Postgres / n8n images, about 1 GB on the first run) is set up
+by the scripts.
+
+**Linux (or macOS):**
 
 ```bash
-./scripts/run_all.sh --create-customers   # .env (generated secrets) → Postgres + n8n + runner → workflows → API
+git clone https://github.com/susheel7860/competitive-analysis-workflow
+cd competitive-analysis-workflow
+./scripts/setup-linux.sh       # checks Docker, Python 3.12, git, curl; then runs run_all.sh --create-customers
 ```
+
+**Windows** (runs inside WSL 2 / Ubuntu with Docker Desktop). Download
+[`scripts/setup-windows.ps1`](scripts/setup-windows.ps1), then in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup-windows.ps1
+```
+
+It installs WSL 2 with Ubuntu if needed (restart Windows and run it again), checks that Docker Desktop is running
+with *WSL integration* enabled for Ubuntu, clones the repository inside Ubuntu and runs `setup-linux.sh` there.
+On Windows, run the scripts and edit `.env` inside Ubuntu (WSL), not in PowerShell.
+
+Already set up? Start and stop with `./scripts/run_all.sh` and `./scripts/run_all.sh --stop`.
 
 The first run creates `.env` with generated secrets and prints an API key for each sample customer (shown once). Then:
 

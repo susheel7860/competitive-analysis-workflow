@@ -14,6 +14,7 @@
 | `scripts/demo.sh` | Sample API requests for the two-customer demo |
 | `docker-compose.yml` | PostgreSQL 17 + n8n 3.6.6 + n8n task runner (+ API with `--profile full`) |
 | `scripts/run_all.sh` | One-command local start (generates `.env` secrets on first run) |
+| `scripts/setup-linux.sh`, `scripts/setup-windows.ps1` | First-time setup: prerequisite checks, then `run_all.sh` (Windows: via WSL 2 + Docker Desktop) |
 | `docs/WALKTHROUGH.md` | Goal, objectives → implementation map, step-by-step build log, how to run |
 | `infra/postgres/` | Creates the separate `n8n` database on first start |
 
