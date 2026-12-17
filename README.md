@@ -142,6 +142,13 @@ a disconnect on one customer break the other).
 - Refresh tokens expire after **7 days**. An expired token shows up as delivery `failed / EMAIL_AUTH_FAILED` and the
   connection is marked `needs_reauth`; reconnect to fix it.
 
+**Limitations encountered while testing:**
+- On the consent screen, **"Send email on your behalf" is unticked by default**. Without it Google grants no
+  `gmail.send` scope, and the connection is refused with a message asking you to tick it and connect again.
+- Sign-in links expire after 10 minutes and work only once; request a new one with `/gmail/start`.
+- Google grants access per Google account and OAuth client. When one Gmail account was connected to two customers,
+  disconnecting it from one also cut off the other, so one Gmail account can now belong to only one customer.
+
 ## API
 
 | Method | Path | Purpose |
@@ -210,7 +217,11 @@ The tests cover:
 - failure states: n8n down, LLM down, Gmail auth revoked, Error Workflow callback;
 - one Gmail account cannot be connected to two customers;
 - LLM providers (GPT, Gemini) against mocked HTTP: success, truncation, refusal, auth and no-credit errors, retry;
-- grounding: invented sources and prices are dropped, and cells without facts become "Not publicly available";
+- grounding: invented sources and prices are dropped, cells without facts become "Not publicly available", and
+  numbers in AI-written text (summary, insights) must appear in verified facts;
+- the short summary endpoint and the summary email body;
+- websites pointing at internal addresses (localhost, private IPs, Docker service names, metadata IP) are rejected;
+- a Gmail alias of the sender's own inbox (dots, `+tag`) is not accepted as the recipient;
 - log redaction.
 
 ## Research sources and limitations
@@ -220,6 +231,8 @@ The tests cover:
   - `sitemap.xml` is used to find pricing, feature, product, about and customer pages; well-known paths are tried
     when there is no sitemap.
   - Requests use an identifying User-Agent and are limited to 1 page request per second overall, up to 6 pages per company.
+- **Only public addresses:** websites pointing at internal names, private or loopback IPs, or non-standard ports
+  are rejected (SSRF guard).
 - **Not used:** logins, paywalls, scraping review sites or LinkedIn, headless browsers, search engine scraping.
 - **Limitations:**
   - Pages rendered only by JavaScript give little text and are recorded as skipped.

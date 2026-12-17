@@ -12,6 +12,8 @@ from typing import Any, Literal
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from .services.url_safety import check_public_url
+
 Priority = Literal["pricing", "features", "positioning", "target_customers", "go_to_market", "strengths_weaknesses"]
 
 
@@ -19,10 +21,18 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+def _public_site(v: AnyHttpUrl | None) -> AnyHttpUrl | None:
+    if v is not None:
+        check_public_url(str(v))   # SSRF guard: no internal hosts, IPs or ports
+    return v
+
+
 class CompanyInput(StrictModel):
     name: str = Field(min_length=1, max_length=120)
     website: AnyHttpUrl | None = None
     description: str | None = Field(default=None, max_length=1000)
+
+    _site = field_validator("website")(_public_site)
 
     @model_validator(mode="after")
     def _website_or_description(self) -> CompanyInput:
@@ -34,6 +44,8 @@ class CompanyInput(StrictModel):
 class CompetitorInput(StrictModel):
     name: str = Field(min_length=1, max_length=120)
     website: AnyHttpUrl
+
+    _site = field_validator("website")(_public_site)
 
 
 class AnalysisCreate(StrictModel):

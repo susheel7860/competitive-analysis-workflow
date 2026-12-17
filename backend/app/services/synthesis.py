@@ -84,6 +84,7 @@ class Quality:
     facts_kept: int = 0
     facts_dropped: int = 0
     insights_dropped: int = 0
+    numbers_removed: int = 0
     unavailable_cells: int = 0
     notes: list[str] = field(default_factory=list)
 
@@ -125,11 +126,27 @@ def _normalise_numbers(text: str) -> str:
 
 
 def numbers_supported(statement: str, source_texts: list[str]) -> bool:
+    """Every number in `statement` must appear as a whole number in the texts ("15" does not match "2015")."""
     haystack = _normalise_numbers(" ".join(source_texts))
     for num in _NUM.findall(statement):
-        if _normalise_numbers(num) not in haystack:
+        n = _normalise_numbers(num)
+        if not re.search(rf"(?<![\d.]){re.escape(n)}(?![\d])", haystack):
             return False
     return True
+
+
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def keep_supported_sentences(text: str, fact_texts: list[str]) -> tuple[str, int]:
+    """Remove sentences whose numbers (prices, counts, percentages) are not in the verified facts."""
+    kept, removed = [], 0
+    for sentence in _SENTENCE.split(text.strip()):
+        if numbers_supported(sentence, fact_texts):
+            kept.append(sentence)
+        else:
+            removed += 1
+    return " ".join(kept), removed
 
 
 def validate_facts(company_key: str, extracted: CompanyFacts, sources_by_id: dict[str, Source],
@@ -243,11 +260,21 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
                     out.append(url)
         return out
 
+    # AI text may only use numbers that appear in verified facts (prices, counts, percentages).
+    all_fact_texts = [f.statement for f in facts]
+
+    def grounded_text(text: str, where: str, fact_texts: list[str] | None = None) -> str:
+        cleaned, removed = keep_supported_sentences(text, all_fact_texts if fact_texts is None else fact_texts)
+        if removed:
+            quality.numbers_removed += removed
+            quality.notes.append(f"Removed {removed} sentence(s) with unverified numbers from {where}")
+        return cleaned
+
     def clean_insights(items: list[Insight]) -> list[dict[str, Any]]:
         out = []
         for ins in items:
             ids = [i for i in dict.fromkeys(ins.based_on_fact_ids) if i in facts_by_id]
-            if not ids or not ins.statement.strip():
+            if not ids or not ins.statement.strip() or not numbers_supported(ins.statement, all_fact_texts):
                 quality.insights_dropped += 1
                 continue
             out.append({"statement": ins.statement.strip(), "type": "ai_interpretation",
@@ -273,7 +300,13 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
                 quality.unavailable_cells += 1
                 cells[ck] = {"summary": UNAVAILABLE, "status": "unavailable", "fact_ids": [], "source_urls": []}
             else:
-                cells[ck] = {"summary": cell.summary.strip(), "status": "verified", "fact_ids": ids,
+                summary = grounded_text(cell.summary, f"the {dim} cell",
+                                        [f.statement for f in facts if f.company_key == ck])
+                if not summary:
+                    quality.unavailable_cells += 1
+                    cells[ck] = {"summary": UNAVAILABLE, "status": "unavailable", "fact_ids": [], "source_urls": []}
+                    continue
+                cells[ck] = {"summary": summary, "status": "verified", "fact_ids": ids,
                              "source_urls": urls_for(ids)}
         table.append({"dimension": dim, "label": DIMENSION_LABELS[dim], "cells": cells})
 
@@ -286,10 +319,11 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
     recs = []
     for r in sorted(synth.recommendations, key=lambda r: r.priority):
         ids = [i for i in dict.fromkeys(r.based_on_fact_ids) if i in facts_by_id]
-        if not ids:
+        if not ids or not numbers_supported(r.title, all_fact_texts):
             quality.insights_dropped += 1
             continue
-        recs.append({"priority": len(recs) + 1, "title": r.title.strip(), "rationale": r.rationale.strip(),
+        recs.append({"priority": len(recs) + 1, "title": r.title.strip(),
+                     "rationale": grounded_text(r.rationale, "a recommendation"),
                      "expected_impact": r.expected_impact, "effort": r.effort, "type": "ai_interpretation",
                      "based_on_fact_ids": ids, "source_urls": urls_for(ids)})
 
@@ -305,7 +339,8 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
     for ck in COMPANY_KEYS:
         cf = [f for f in facts if f.company_key == ck]
         profiles.append({
-            "company_key": ck, **companies[ck], "overview": overviews[ck],
+            "company_key": ck, **companies[ck], "overview": grounded_text(overviews[ck] or "", f"the {ck} overview",
+                                                         [f.statement for f in cf]) or UNAVAILABLE,
             "facts_by_dimension": {d: [f.id for f in cf if f.dimension == d] for d in DIMENSION_KEYS},
             "sources_count": len(by_company[ck]),
         })
@@ -327,7 +362,8 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
         "llm": {"engine": getattr(provider, "name", "?"), "model": getattr(provider, "model", "?")},
         "priorities": analysis_input.get("priorities") or [],
         "companies": companies,
-        "executive_summary": {"text": synth.executive_summary.strip(), "type": "ai_interpretation"},
+        "executive_summary": {"text": grounded_text(synth.executive_summary, "the executive summary"),
+                              "type": "ai_interpretation"},
         "profiles": profiles,
         "comparison_table": table,
         "key_differentiators": clean_insights(synth.key_differentiators),
@@ -344,6 +380,6 @@ async def build_report(*, analysis_id: str, analysis_input: dict[str, Any], evid
         "skipped_sources": [s.model_dump() for s in skipped],
         "limitations": limitations,
         "quality": {"sources_used": quality.sources_used, "facts_kept": quality.facts_kept,
-                    "facts_dropped": quality.facts_dropped, "insights_dropped": quality.insights_dropped,
+                    "facts_dropped": quality.facts_dropped, "insights_dropped": quality.insights_dropped, "numbers_removed": quality.numbers_removed,
                     "unavailable_cells": quality.unavailable_cells, "notes": quality.notes[:20]},
     }

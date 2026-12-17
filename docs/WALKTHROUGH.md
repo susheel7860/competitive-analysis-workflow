@@ -120,7 +120,7 @@ the analysis; they must differ. The delivery is marked `sent` only once Gmail re
 - `.env` is git-ignored.
 
 **Step 15: Tests.**
-34 pytest tests cover the full flow (with fakes), isolation, the FROM/TO rule, failure states and grounding.
+50 pytest tests cover the full flow (with fakes), isolation, the FROM/TO rule, failure states and grounding.
 *Why:* they make the isolation claims provable during the walkthrough.
 
 **Step 16: Real stack verification.**
@@ -132,8 +132,20 @@ Postgres, n8n and the API were run together against real websites. Issues found 
 - After the laptop suspended, n8n's in-process task runner stopped accepting Code-node tasks → switched to the
   officially recommended **external task-runner container** (`n8nio/runners`), kept warm.
 - Ollama on the GPU also hung after the suspend → restarting the service fixes it.
+- The Claude and OpenAI keys had no API credit → the failure is reported as `LLM_UNAVAILABLE` and not retried;
+  GPT and Gemini providers were added and the demo ran on Gemini.
+- Google's consent screen leaves "Send email on your behalf" unticked → a clear error asks the user to tick it.
+- One Gmail account connected to two customers: disconnecting one revoked both → one account per customer.
 
-**Step 17: Documentation and run scripts.**
+**Step 17: Review against the brief.**
+A final pass compared the build with every line of the brief and fixed what could be wrong:
+- The email body is now a short summary (bottom line, where you lead and trail, threats, next steps) with the full
+  report attached; `GET /v1/analyses/{id}/summary` returns the same summary.
+- Numbers in AI-written text must appear in verified facts, not only numbers in pricing facts.
+- Websites pointing at internal addresses are rejected (SSRF guard), because n8n fetches them from inside the network.
+- A Gmail alias of the sender's own inbox is no longer accepted as the recipient.
+
+**Step 18: Documentation and run scripts.**
 - `README.md`: setup, environment variable names, API, samples.
 - `IMPLEMENTATION_NOTE.md`: design and alternatives.
 - draw.io diagrams.

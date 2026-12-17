@@ -41,6 +41,11 @@ single-node change.
 - **Page discovery:** the sitemap (from `robots.txt` or `/sitemap.xml`) supplies pages matching
   pricing/plans/features/product/platform/solutions/customers/about. Well-known paths are the fallback.
 - **Politeness:** identifying User-Agent, 1 page request per second, page fetches with a 15 s timeout and one retry (robots.txt and sitemap: 10 s), max 6 pages per company.
+- **Only public addresses (SSRF guard):** submitted websites must be `http(s)` on port 80/443 with a public domain
+  or IP. Internal names (`localhost`, `postgres`, `n8n`, `*.internal`), private, loopback and link-local IPs
+  (including the cloud metadata address) are rejected with 422, and the domain must not resolve to a private
+  address. The workflow only fetches pages on the submitted site. Residual risk: an HTTP redirect or DNS change at
+  fetch time; production would add an egress proxy that only allows the public internet.
 - **Extraction:** title, meta description and visible text (scripts, styles, nav and footer removed), capped per page.
 - **Not used:** login or paywalled content, review sites or LinkedIn (terms of service), search-engine scraping,
   headless browsers.
@@ -60,6 +65,8 @@ single-node change.
 - **Claude:** `messages.parse` with Pydantic output schemas, `effort: medium`, and server-side refusal fallback.
 - **Ollama:** `format=<JSON schema>` for constrained decoding, validated with Pydantic. Free, local and private, but
   slower and less nuanced.
+- **GPT / Gemini:** the same interface over plain HTTP with JSON-schema output (`response_format` /
+  `responseJsonSchema`). The demo runs used Gemini because the Claude and OpenAI test keys had no credit.
 - **Two stages:**
   1. Per-company **fact extraction**. Each fact cites source IDs, and absent information is left empty.
   2. **Synthesis** over the validated facts, from the customer's point of view and weighted by their priorities:
@@ -70,6 +77,9 @@ single-node change.
   - Every number in a pricing fact must appear in the cited source text.
   - Comparison cells without valid facts become "Not publicly available".
   - Insights and recommendations without valid facts are dropped.
+  - Every number (price, count, percentage) in AI-written text (executive summary, comparison cells, company
+    overviews, insights, recommendations) must appear in a verified fact. A sentence with an unverified number is
+    removed, and an insight or recommendation title with one is dropped (`quality.numbers_removed`).
   - Counts of removed claims are reported under `quality`.
 - **Facts vs interpretation:** facts are typed `sourced_fact` and carry URLs. Everything analytical is typed
   `ai_interpretation`, with a confidence level and links back to its facts, and the HTML report labels it visually.
@@ -106,7 +116,9 @@ payload contains **no** customer ID, email addresses or tokens. There are no per
 - **Sender selection:** the sender is the authenticated customer's own connection, and no request field can change
   it. Gmail sends as the account that owns the token, so the token itself is the sender identity.
 - **Recipient:** `recipient_email` is supplied with the analysis and stored on it. It must differ from the connected
-  sender; this is checked at submission (when a connection exists) and again at sending time.
+  sender; this is checked at submission (when a connection exists) and again at sending time. The comparison follows
+  Gmail's rules (dots and `+tag` are ignored, `googlemail.com` = `gmail.com`), so an alias of the sender's own
+  inbox is also refused.
 - **Evidence:** each delivery row stores `from_email`, `to_email`, `connection_id`, `customer_id` and Gmail's
   `provider_message_id`. The email body is a short summary (bottom line, where the customer leads and trails,
   top opportunities and threats, top 3 next steps), built deterministically from the report JSON with no second LLM
@@ -165,7 +177,21 @@ In addition:
 | **Fernet** | Authenticated encryption with a simple API and key rotation (`MultiFernet`) | KMS or Vault in production |
 | **Jinja2 HTML/Markdown from JSON** | Deterministic, safe for email, one source of truth | LLM-written HTML (injection risk); PDF (extra dependency, no benefit) |
 
-## 10. Out of scope / next steps
+## 10. Challenges encountered
+
+| Challenge | What happened | Resolution |
+|---|---|---|
+| LLM credits | The Claude and OpenAI test keys had no API credit (a claude.ai subscription is separate from API billing) | Runs failed cleanly as `LLM_UNAVAILABLE` (used as the failure demo); a "no credit" error is detected and not retried; demo runs used Gemini |
+| Retired model names | Default GPT and Gemini model ids returned 404 | Listed the models the keys can use and set them in `llm.yaml` |
+| Temporary provider errors | Gemini returned 503 during a run | Retry with backoff (2 s, 6 s) for 429/5xx only |
+| Truncated local output | Ollama cut off the JSON for a 3-company synthesis | Raised the output limit; truncation is reported as `LLM_INVALID_OUTPUT`, never stored as a half report |
+| Google consent screen | "Send email on your behalf" is unticked by default, so the first connection had no `gmail.send` scope | The callback refuses the connection with a clear message telling the user to tick it |
+| OAuth link expiry | Sign-in links expire after 10 minutes and work once | By design (replay protection); a new link is requested with `/gmail/start` |
+| One Gmail account on two customers | Disconnecting it from one customer revoked Google's grant, which also broke the other customer's sending (`EMAIL_AUTH_FAILED`) | One Gmail account can now be connected to only one customer |
+| n8n task runner | After a laptop suspend, n8n's in-process runner stopped running Code nodes | Switched to the external runner container (`n8nio/runners`) |
+| Log redaction | The secret filter also masked a harmless `code=` field | Renamed the log field |
+
+## 11. Out of scope / next steps
 
 - A job queue for synthesis
 - Postgres Row-Level Security

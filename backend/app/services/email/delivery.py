@@ -16,7 +16,7 @@ from ...models import Analysis, AnalysisStatus, ConnectionStatus, Customer, Deli
 from ...security import get_cipher
 from .. import brief
 from . import gmail
-from .connections import active_for
+from .connections import active_for, same_mailbox
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ async def deliver(session: AsyncSession, customer: Customer, analysis: Analysis)
         return delivery
 
     delivery.connection_id, delivery.from_email = conn.id, conn.email_address
-    if conn.email_address.lower() == analysis.recipient_email.lower():
+    if same_mailbox(conn.email_address, analysis.recipient_email):
         failed(ErrorCode.EMAIL_REJECTED, "Recipient must be different from the connected sender account")
         await session.commit()
         return delivery

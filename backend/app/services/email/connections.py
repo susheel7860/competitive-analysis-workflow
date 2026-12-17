@@ -112,3 +112,14 @@ async def disconnect(session: AsyncSession, customer: Customer, connection_id: u
 
 def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def same_mailbox(a: str, b: str) -> bool:
+    """True if two addresses deliver to the same inbox. Gmail ignores dots and anything after "+" in the local
+    part, and googlemail.com is gmail.com, so "j.doe+x@gmail.com" is the same mailbox as "jdoe@gmail.com"."""
+    def canonical(address: str) -> str:
+        local, _, domain = address.strip().lower().rpartition("@")
+        if domain in ("gmail.com", "googlemail.com"):
+            local, domain = local.split("+", 1)[0].replace(".", ""), "gmail.com"
+        return f"{local}@{domain}"
+    return canonical(a) == canonical(b)

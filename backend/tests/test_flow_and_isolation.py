@@ -245,3 +245,41 @@ async def test_summary_endpoint_and_email_body_is_the_brief(client, customers, f
     assert "Bottom line" in html.get_payload(decode=True).decode()
     assert {p.get_filename() for p in msg.walk() if p.get_filename()} == {
         "competitive-analysis.html", "competitive-analysis.json"}
+
+
+def test_same_mailbox_follows_gmail_rules():
+    from app.services.email.connections import same_mailbox
+
+    assert same_mailbox("jane.doe@gmail.com", "JaneDoe+manager@googlemail.com")
+    assert same_mailbox("Sender.A@Example.com", "sender.a@example.com")
+    assert not same_mailbox("jane.doe@example.com", "janedoe@example.com")   # dots matter outside Gmail
+    assert not same_mailbox("jane@gmail.com", "john@gmail.com")
+
+
+@pytest.mark.parametrize("site", [
+    "http://localhost:8000", "http://127.0.0.1/", "http://0x7f.0.0.1/", "http://[::1]/", "http://169.254.169.254/",
+    "http://10.0.0.5/", "http://postgres:5432", "http://n8n:5678/", "http://host.docker.internal:8000/internal",
+    "https://example.com:8443/", "https://user:pw@example.com/", "ftp://example.com/",
+])
+async def test_internal_or_unsafe_websites_are_rejected(client, customers, site):
+    body = analysis_body()
+    body["competitors"][0]["website"] = site
+    r = await client.post("/v1/analyses", json=body, headers=H(customers["A"][1]))
+    assert r.status_code == 422, (site, r.text)
+
+
+async def test_domain_resolving_to_private_ip_is_rejected(client, customers, monkeypatch):
+    import socket
+
+    real = socket.getaddrinfo
+
+    def fake(host, *a, **kw):
+        if host == "evil.example":
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.10", 0))]
+        return real(host, *a, **kw)
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    body = analysis_body()
+    body["competitors"][1]["website"] = "https://evil.example/"
+    r = await client.post("/v1/analyses", json=body, headers=H(customers["A"][1]))
+    assert r.status_code == 422 and "public address" in r.text

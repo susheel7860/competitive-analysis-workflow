@@ -17,7 +17,8 @@ from ..schemas import AnalysisCreate, AnalysisOut, AnalysisSummaryOut, DeliveryC
 from ..services import analyses as svc
 from ..services import brief as brief_svc
 from ..services.email import delivery as delivery_svc
-from ..services.email.connections import active_for
+from ..services.email.connections import active_for, same_mailbox
+from ..services.url_safety import resolves_to_public
 from .presenters import analysis_out, analysis_summary, delivery_out
 
 router = APIRouter(prefix="/v1/analyses", tags=["analyses"])
@@ -32,9 +33,13 @@ async def _latest_delivery(session: AsyncSession, analysis: Analysis) -> EmailDe
 async def create_analysis(req: AnalysisCreate, customer: Customer = Depends(current_customer),
                           session: AsyncSession = Depends(get_session)) -> AnalysisOut:
     conn = await active_for(session, customer.id)
-    if conn and conn.email_address.lower() == str(req.recipient_email).lower():
+    if conn and same_mailbox(conn.email_address, str(req.recipient_email)):
         raise ApiError(422, ErrorCode.VALIDATION_ERROR,
                        "recipient_email must be different from your connected sender account")
+    sites = [str(c.website) for c in (req.company, *req.competitors) if c.website]
+    for site in sites:
+        if not await resolves_to_public(site):
+            raise ApiError(422, ErrorCode.VALIDATION_ERROR, f"{site} does not resolve to a public address")
     analysis = await svc.create_and_trigger(session, customer, req)
     return analysis_out(analysis, report_json=None, latest_delivery=None)
 
