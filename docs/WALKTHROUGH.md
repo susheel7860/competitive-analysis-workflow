@@ -29,7 +29,7 @@ The use case exists to show two capabilities:
 | 6 | Customers A and B through the same backend and workflow; each sees only their own report | One workflow ID; owner-scoped queries; tests in `tests/test_flow_and_isolation.py` |
 | 7 | Each customer connects their own Gmail; FROM own account TO a separate recipient; protect credentials | `services/email/*` (OAuth + PKCE + state, Fernet-encrypted refresh token, sender chosen from the authenticated customer) |
 | 8 | A demonstrated failure with a useful status; analysis status separate from email status | Error codes and failure tests; separate `email_deliveries` table and status |
-| - | README, exported workflow JSON, implementation note | `README.md`, `n8n/workflows/*.json`, `docs/IMPLEMENTATION_NOTE.md` |
+| - | README, exported workflow JSON, implementation note | `README.md` + `docs/SETUP.md`, `GMAIL.md`, `API.md`, `TESTING.md`, `RESEARCH.md`; `n8n/workflows/*.json`; `docs/IMPLEMENTATION_NOTE.md` |
 
 Kept out of scope, as the brief says: billing, roles, continuous monitoring, production deployment, a full frontend
 (only a small optional page at `/ui`), and paid research APIs.
@@ -146,7 +146,7 @@ A final pass compared the build with every line of the brief and fixed what coul
 - A Gmail alias of the sender's own inbox is no longer accepted as the recipient.
 
 **Step 18: Documentation and run scripts.**
-- `README.md`: setup, environment variable names, API, samples.
+- `README.md`: quick start (one script), Swagger and a documentation index. Topic docs in `docs/`: `SETUP.md` (environment variable names, database and n8n), `GMAIL.md` (connection steps), `API.md` (endpoints, sample requests, status tracking), `TESTING.md`, `RESEARCH.md`.
 - `IMPLEMENTATION_NOTE.md`: design and alternatives.
 - draw.io diagrams.
 - `scripts/run_all.sh`: one-command start.
@@ -160,7 +160,7 @@ A final pass compared the build with every line of the brief and fixed what coul
 
 # 2) Configure the LLM and Google in .env:
 #    LLM_ENGINE=gemini + GEMINI_API_KEY=...  (or claude/gpt with their key, or ollama with `ollama pull qwen2.5:7b`)
-#    GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=...   (README §5)
+#    GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=...   (docs/GMAIL.md)
 ./scripts/run_all.sh --stop && ./scripts/run_all.sh
 
 # 3) Connect each customer's Gmail (open the returned URL in a browser, sign in as that customer's sender account)

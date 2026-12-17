@@ -65,4 +65,4 @@ fi
 
 echo
 echo "Ready:  API docs http://localhost:8000/docs   |   n8n http://localhost:5678"
-echo "Setup (once): LLM_ENGINE + its API key and GOOGLE_CLIENT_ID/SECRET in .env, then connect each customer's Gmail (README §5)."
+echo "Setup (once): LLM_ENGINE + its API key and GOOGLE_CLIENT_ID/SECRET in .env, then connect each customer's Gmail (docs/GMAIL.md)."
